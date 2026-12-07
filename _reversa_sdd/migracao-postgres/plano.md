@@ -1,0 +1,145 @@
+# Plano de migração: Firebird 3 → PostgreSQL
+
+Branch: `feature/postgres` (saiu de `develop`). Objetivo: sair do Firebird embarcado, migrando os dados existentes dos clientes.
+
+## 1. Levantamento (estado atual)
+
+Fonte: DDL real extraído do `DADOS.FDB` (`isql -x`). O `Database.sql` está incompleto: não tem os generators, os domínios nem o `COMPUTED BY`.
+
+| Item | Quantidade / detalhe |
+|---|---|
+| Tabelas | 12 (+ `IBE$LOG_*`, criadas pelo IBExpert: **não migrar**) |
+| Generators | `GEN_CLIENTE`, `GEN_ENTRADA_SAIDA_ID`, `GEN_MOV_PRODUTO`, `GEN_PEDIDO`, `GEN_PRODUTO`, `GEN_TEMPORADAS`, `GEN_USUARIOS_ID` |
+| Domínios | `D_ANO`, `D_DESCRICAO` (`WIN1252 COLLATE WIN_PTBR`, 16 colunas), `D_FIELD_TYPE`, `D_FK`, `D_ID` |
+| Views | `MESA_PEDIDO` (com trigger `MESA_PEDIDO_BI0`, que a torna atualizável), `SALDO_CLIENTE` (window function), `VENDAS_ACOMULADO` (lê da SP selecionável) |
+| SPs | `PR_FECHAR_ANOTAR`, `PR_FECHAR_PAGAR`, `PR_LANCAR_CADERNETA_DIRETO`, `PR_PAGAR_CADERNETA_DIRETO` (via `TFDStoredProc`), `PR_VENDAS_ACOMULADO` (selecionável, com `SUSPEND`) |
+| Triggers | `TR_TEMPOR_ATIVO`, `TR_TEMPOR_DATA_FIM`, `CADERNETA_CLIENTE_AI0`, `CADERNETA_CLIENTE_BIU0`, `MESA_PEDIDO_BI0`, `USUARIOS_BI`, `MOV_PRODUTO_BI0`, `ENTRADA_SAIDA_BI` |
+| Coluna calculada | `MOV_PRODUTO.DIA_MOV COMPUTED BY (cast(data_hora as date))` |
+| Charset | Banco com **default `WIN1250`**; conexão em `WIN1252`. As colunas sem domínio (`CLIENTE.OBS`, `DEPENDENTES.OBS`, `CONFIGURACOES.T_VARCHAR`, `USUARIOS.PWD`) estão em WIN1250 |
+| App | 57 `TFDQuery`, 3 `TFDUpdateSQL`, 15 `TfrxReport` |
+
+### SQL específico de Firebird no app
+
+| Construção | Onde | PostgreSQL |
+|---|---|---|
+| `iif(c, a, b)` | `udtmRelatorios.dfm` (maioria), `ufrmAnotar.dfm`, `uFrmConta.dfm`, `ufrmPagamento.dfm`, `ufrmMain.dfm` | `CASE WHEN c THEN a ELSE b END` |
+| `first 1` | `udtmCon.pas:135`, `ufrmCadClientes.pas:216`, `ufrmCadProdutos.pas:104` | `LIMIT 1` |
+| `gen_id(%s,%d) from rdb$database` | `udtmCon.pas:163` | `select nextval('%s')` |
+| `update or insert ... matching` | `ufrmManutencaoMesa.dfm:1196`, `:1223` | `insert ... on conflict (id_pedido) do update` |
+| `coalesce(fk_produto, 'T'\|\|tipo_pagamento)` | `ufrmManutencaoMesa.dfm:899`, `uFrmConta.dfm:604`, `udtmRelatorios.dfm:1509`, view `SALDO_CLIENTE` | `coalesce(fk_produto::text, 'T'\|\|tipo_pagamento)`: no PG o `coalesce(bigint, text)` dá erro de tipo |
+| `dateadd(day, -1, x)` | trigger `TR_TEMPOR_DATA_FIM` | `x - 1` (date) |
+| `RETURNING ... INTO :var`, `SUSPEND` | SPs | PL/pgSQL `RETURNING ... INTO v`, `RETURN NEXT` / `RETURNS TABLE` |
+| `UpdateOptions.GeneratorName` | `ufrmCadClientes`, `ufrmCadEntradasSaidas`, `ufrmCadUsuario`, `ufrmValidaUsuario`, `ufrmManutencaoMesa` (`.dfm`) | Continua valendo: no driver PG do FireDAC é o nome da sequence (nomes em minúsculas) |
+
+`IIF` dentro de memos do FastReport (`[IIF(<...>)]`) é função do FastReport, não SQL: **não mexer**.
+
+Não há `LIKE`, `CONTAINING` nem `UPPER` no SQL. A collation case-insensitive (`WIN_PTBR`) afeta só ordenação, igualdade e `UNIQUE`.
+
+## 2. Decisões em aberto (preciso da sua escolha)
+
+| # | Decisão | Opções | Recomendação |
+|---|---|---|---|
+| D1 | Plataforma | **a)** Win32 + `libpq` da versão 10 (último build 32-bit), conectando num servidor PG 17<br>**b)** Migrar o app para Win64 (FastReport, JVCL e madExcept têm Win64) | **a** agora. Win64 fica como tarefa separada, para não misturar duas migrações |
+| D2 | Case/acento em `D_DESCRICAO` | **a)** Collation ICU não determinística (`und-u-ks-level1`) nas colunas que hoje usam `D_DESCRICAO`: mantém `'Coca' = 'coca'` e o `UNIQUE (FK_TEMPORADA, NOME)` igual ao de hoje<br>**b)** Collation `pt-BR-x-icu` determinística: case-sensitive, comportamento muda | **a**. Ressalva: `LIKE` não funciona em collation não determinística antes do PG 18. Hoje não há `LIKE`, mas um filtro futuro vai exigir `ILIKE` com `COLLATE` explícito |
+| D3 | Coluna `MESA."LEFT"` | **a)** Renomear para `POS_LEFT` (e `TOP` para `POS_TOP`)<br>**b)** Manter `"left"` entre aspas em todo SQL | **a**: `LEFT` é palavra reservada no PG e o quoting é frágil |
+| D4 | IDs | **a)** Uma sequence por tabela, com os nomes atuais dos generators, como `DEFAULT nextval(...)` da PK (sem `IDENTITY`)<br>**b)** `IDENTITY` + sequences separadas, como hoje | **a**: hoje `CLIENTE` tem `IDENTITY` **e** `GEN_CLIENTE`, duas fontes para a mesma PK |
+| D5 | SPs | **a)** Manter no banco como `FUNCTION ... RETURNS void` (`TFDStoredProc` continua funcionando, a validar no spike)<br>**b)** Mover para Delphi com transação explícita | **a**: menos mudança no app; regra crítica continua atômica no banco |
+| D6 | Instalação no cliente | **a)** Instalador EDB em modo `--mode unattended`<br>**b)** Binários zip + `initdb` + `pg_ctl register` dentro do instalador do app | **b**: serviço com nome e porta próprios (ex. `pgcondominio`, porta **5433**), sem conflito com um PG que já exista no cliente, a mesma lição do Firebird |
+| D7 | Bug conhecido | `ufrmManutencaoMesa.pas:322` gera o ID de `MOV_PRODUTO` com `GEN_PRODUTO` (ver `data-dictionary.md`) | Corrigir na migração para `gen_mov_produto` |
+
+## 3. Mapeamento de tipos
+
+| Firebird | PostgreSQL |
+|---|---|
+| `BIGINT` / `D_ID` / `D_FK` | `bigint` (domínios `d_id`, `d_fk` recriados) |
+| `VARCHAR(n)` / `D_DESCRICAO` | `varchar(n)` (+ collation da D2) |
+| `BLOB SUB_TYPE TEXT` | `text` |
+| `BLOB SUB_TYPE BINARY` (`MESA.IMAGEM`, `CONFIGURACOES.T_BLOB`) | `bytea` |
+| `NUMERIC(15,2)` / `(15,4)` | `numeric(15,2)` / `numeric(15,4)` |
+| `BOOLEAN` | `boolean` |
+| `TIMESTAMP` / `DATE` | `timestamp` (sem time zone) / `date` |
+| `DIA_MOV COMPUTED BY` | `dia_mov date GENERATED ALWAYS AS (data_hora::date) STORED` |
+| Identificadores | sem aspas, todos minúsculos |
+
+## 4. Fases
+
+### F0. Spike de validação (antes de qualquer conversão)
+PG 17 local (o serviço `postgresql-x64-17` já existe nesta máquina) e um projeto de teste Win32:
+- [ ] Conectar com `TFDPhysPgDriverLink` + `libpq` 10 32-bit (e DLLs: `libssl`, `libcrypto`, `libintl`, `libiconv`, `zlib`)
+- [ ] `TFDStoredProc` chamando `FUNCTION ... RETURNS void` (D5)
+- [ ] `UpdateOptions.GeneratorName` com sequence PG
+- [ ] FastReport: `TfrxDBDataset` com campos vindos em minúsculas e referências `<ds."CAMPO">` em maiúsculas nos `.dfm`. **Se o lookup for case-sensitive**, a saída é usar alias com aspas maiúsculas no SQL ou renomear nos relatórios
+- [ ] Campos persistentes (`fdqXxxNOME: TStringField`, `FieldName = 'NOME'`) abrindo sem erro com campo `nome`
+- [ ] Mapeamento de `numeric` → `TFMTBCDField`/`TBCDField` igual ao atual (conferir `FormatOptions.MapRules`)
+
+**Saída:** ok/ajuste para D1, D5 e para a estratégia de nomes de campo. Se algo falhar aqui, o plano muda antes de gastar esforço.
+
+### F1. Schema PostgreSQL
+- [ ] `postgres/schema.sql`: domínios, sequences (setval na migração), tabelas, índices, FKs, coluna gerada
+- [ ] Views: `mesa_pedido` (`FULL OUTER JOIN` é igual), `saldo_cliente` (window function é igual; ajustar o `coalesce`), `vendas_acomulado` → `select * from pr_vendas_acomulado()`
+- [ ] Functions: as 4 SPs de ação em PL/pgSQL; `pr_vendas_acomulado` como `RETURNS TABLE`
+- [ ] Triggers: função de trigger + `CREATE TRIGGER` para cada um. `mesa_pedido_bi0` vira `INSTEAD OF` na view, ou é removido, se confirmado que ninguém grava na view (o `TFDUpdateSQL` de `ufrmManutencaoMesa` grava direto em `pedido`). Os 3 triggers de ID somem com a D4a
+- [ ] Banco criado com `ENCODING 'UTF8'`
+- [ ] Pasta de migrações PG: `migrations/pg/NNN_*.sql` a partir de `001_schema_inicial.sql`. O `migrations/` atual fica para o Firebird até o corte
+
+### F2. Ferramenta de migração de dados (`MigraDados/`, console Delphi)
+- [ ] Origem: FB embarcado (mesmo esquema de `udtmCon`), `CharacterSet=WIN1252`. Destino: PG `UTF8`
+- [ ] `TFDBatchMove` por tabela, na ordem das FKs: `temporadas` → `tipo_pagamento` → `cliente` → `dependentes` → `mesa` → `produtos` → `pedido` → `caderneta_cliente` → `mov_produto` → `entrada_saida` → `usuarios` → `configuracoes`
+- [ ] Carga com `SET session_replication_role = replica`, para que os triggers (`tr_tempor_ativo`, `caderneta_cliente_*`) **não reescrevam** dados históricos, e numa transação única
+- [ ] `setval` de cada sequence para `max(id)`
+- [ ] Não copiar `dia_mov` (gerada)
+- [ ] **Validação automática** ao final, comparando origem e destino:
+  - `count(*)` por tabela
+  - `sum(valor_total)` de `mov_produto` por temporada
+  - saldo final por cliente (`saldo_cliente`)
+  - `pr_vendas_acomulado` linha a linha
+- [ ] Charset: as colunas em WIN1250 (`OBS`, `T_VARCHAR`, `PWD`) podem ter acentos perdidos ou trocados (`ã`/`õ` não existem no WIN1250). A ferramenta registra no log as linhas com `?` ou caracteres suspeitos
+- [ ] Rodar contra uma cópia do banco real de pelo menos um cliente antes do corte
+
+### F3. Aplicação
+- [ ] `udtmCon`: trocar `TFDPhysFBDriverLink` por `TFDPhysPgDriverLink` (`VendorLib` = `libpq.dll` da pasta do app); parâmetros (`Server`, `Port`, `Database`, `User_Name`, `Password`, `CharacterSet=UTF8`) lidos de um `config.ini`. Reaproveitar `UConexao.pas`, hoje sem uso
+- [ ] `genNextId` → `nextval`; `existsCod`/`getNextCod` → `LIMIT 1`
+- [ ] SQL dos `.dfm`: `iif` → `CASE`, `update or insert` → `on conflict`, ajustar o `coalesce` (tabela da seção 1)
+- [ ] `GeneratorName` nos `.dfm` em minúsculas (se o spike mostrar necessidade)
+- [ ] Remover units `FireDAC.Phys.FB*` / `IBBase` do `udtmCon`
+- [ ] `PostBuild.bat`: copiar `libpq` + DLLs no lugar de `Fb3_0_embeded\`; atualizar `.gitignore`
+- [ ] `TestEmbedded/` → substituir por um teste de conexão PG, ou remover
+- [ ] Correção da D7
+
+Lembrete: os `.pas`/`.dfm` são editados em **Windows-1252, sem BOM, CRLF**.
+
+### F4. Relatórios (`udtmRelatorios.dfm`)
+- [ ] Converter o SQL das queries (é onde está a maior parte dos `iif`)
+- [ ] Rodar cada um dos 15 relatórios com a base migrada e comparar com a versão Firebird (mesma base de origem, mesmo período)
+
+### F5. Implantação
+- [ ] Instalador (Inno Setup): binários PG + `initdb` + `pg_ctl register -N pgcondominio` na porta 5433, criação do banco, schema e usuário de aplicação (não usar `postgres`)
+- [ ] Senha do usuário de aplicação no `config.ini`; `pg_hba.conf` só `127.0.0.1`, se continuar monousuário
+- [ ] Backup: `pg_dump -Fc` agendado ou acionado pelo app (substitui a cópia do `.FDB`)
+- [ ] Roteiro de corte por cliente: backup do `.FDB` → instalar → `MigraDados` → validação → liberar
+
+### F6. Documentação
+- [ ] `CLAUDE.md` e `.github/copilot-instructions.md`: build, banco, gotchas
+- [ ] `_reversa_sdd/`: `data-dictionary.md`, `erd-complete.md`, `conexao/`, e os módulos cujas SPs/triggers mudaram (`caderneta`, `pagamento`, `mesas`, `temporadas`, `relatorios`)
+- [ ] `SETUP.md`: ambiente de dev com PG
+- [ ] Skill `/nova-migracao`: apontar para `migrations/pg/` e para a sintaxe PG
+
+## 5. Sequência de PRs para `develop`
+
+1. F0 (spike) + F1 (schema), sem tocar no app
+2. F2 (ferramenta de migração + validação)
+3. F3 + F4 (app e relatórios): é o PR que efetivamente troca o banco
+4. F5 + F6 (instalador e documentação)
+
+Até o PR 3 entrar, `develop` continua funcionando com Firebird; fazer merge de `develop` em `feature/postgres` com frequência por causa do SQL nos `.dfm`.
+
+## 6. Riscos
+
+| Risco | Mitigação |
+|---|---|
+| Nomes de campo em minúsculas quebrando FastReport | Validado no F0, antes de converter qualquer coisa |
+| `libpq` 10 32-bit com PG 17 (SCRAM, TLS) | Validado no F0; plano B = Win64 (D1b) |
+| Divergência de valores após migração | Validação automática do F2 (somatórios e saldos) |
+| Triggers alterando dados na carga | `session_replication_role = replica` |
+| Acentos perdidos nas colunas WIN1250 | Log da ferramenta + conferência manual |
+| Collation diferente mudando ordenação ou `UNIQUE` | D2a |
