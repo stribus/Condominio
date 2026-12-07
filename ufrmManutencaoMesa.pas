@@ -222,7 +222,7 @@ end;
 
 procedure TfrmManutencaoMesa.edtProdutoKeyPress(Sender: TObject; var Key: Char);
 begin
-  if Key in ['x', 'X', '*'] then
+  if CharInSet(Key, ['x', 'X', '*']) then
   begin
     Key := #0;
     edtQtd.Text := edtProduto.Text;
@@ -230,7 +230,7 @@ begin
   end;
   if Key = '.' then
     Key := ',';
-  if not (Key in ['0'..'9', #8, ',', #9]) then
+  if not CharInSet(Key, ['0'..'9', #8, ',', #9]) then
     Key := #0;
 
 end;
