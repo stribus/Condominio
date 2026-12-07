@@ -119,3 +119,12 @@ pcondominios.mes
 backup dados/
 Fb3_0_embeded/
 Win32/
+
+# Claude Code (pessoal)
+CLAUDE.local.md
+
+# Runtime do Firebird embarcado (nao versionar)
+icudt52l.dat
+icudt52l_empty.dat
+plugins.conf
+udf/
