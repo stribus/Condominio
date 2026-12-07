@@ -39,7 +39,7 @@ Não há `LIKE`, `CONTAINING` nem `UPPER` no SQL. A collation case-insensitive (
 
 | # | Decisão | Opções | Recomendação |
 |---|---|---|---|
-| D1 | Plataforma | **a)** Win32 + `libpq` da versão 10 (último build 32-bit), conectando num servidor PG 17<br>**b)** Migrar o app para Win64 (FastReport, JVCL e madExcept têm Win64) | **a** agora. Win64 fica como tarefa separada, para não misturar duas migrações |
+| D1 | Plataforma | **a)** Win32 + `libpq` da versão 10 (último build 32-bit), conectando num servidor PG 17<br>**b)** Migrar o app para Win64 (FastReport, JVCL e madExcept têm Win64) | **Decidido: b (Win64).** Plataforma habilitada no `.dproj` (commit "Habilita plataforma Win64 no projeto"); compila em Debug Win32 e Win64. FastReport Win64 compilado a partir de `Source` (só há DCUs Win32 em `LibD29`) |
 | D2 | Case/acento em `D_DESCRICAO` | **a)** Collation ICU não determinística (`und-u-ks-level1`) nas colunas que hoje usam `D_DESCRICAO`: mantém `'Coca' = 'coca'` e o `UNIQUE (FK_TEMPORADA, NOME)` igual ao de hoje<br>**b)** Collation `pt-BR-x-icu` determinística: case-sensitive, comportamento muda | **a**. Ressalva: `LIKE` não funciona em collation não determinística antes do PG 18. Hoje não há `LIKE`, mas um filtro futuro vai exigir `ILIKE` com `COLLATE` explícito |
 | D3 | Coluna `MESA."LEFT"` | **a)** Renomear para `POS_LEFT` (e `TOP` para `POS_TOP`)<br>**b)** Manter `"left"` entre aspas em todo SQL | **a**: `LEFT` é palavra reservada no PG e o quoting é frágil |
 | D4 | IDs | **a)** Uma sequence por tabela, com os nomes atuais dos generators, como `DEFAULT nextval(...)` da PK (sem `IDENTITY`)<br>**b)** `IDENTITY` + sequences separadas, como hoje | **a**: hoje `CLIENTE` tem `IDENTITY` **e** `GEN_CLIENTE`, duas fontes para a mesma PK |
