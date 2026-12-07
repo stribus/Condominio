@@ -74,6 +74,34 @@ PG 17 local (o serviço `postgresql-x64-17` já existe nesta máquina) e um proj
 
 **Saída:** ok/ajuste para D1, D5 e para a estratégia de nomes de campo. Se algo falhar aqui, o plano muda antes de gastar esforço.
 
+#### Resultado do F0 (2026-12-07)
+
+Executado em Win64 com `spikes/f0-postgres/SpikePg.dpr` contra PG 17.6 (instância isolada, porta 5433, ICU pt-BR) usando a `libpq` 17 x64.
+
+| # | Teste | Resultado | Consequência |
+|---|---|---|---|
+| T01 | Conexão Win64 + `libpq` 17 x64 | OK | D1b viável. Deploy: `libpq.dll` + dependências da pasta `bin` do PG |
+| T02 | Tipos devolvidos | `varchar` → `TWideStringField`; `text` → `TWideMemoField`; `numeric(15,2)`/`(15,4)` → `TBCDField`; `sum(numeric)` e `sum(bigint)` → `TFMTBCDField` (size 64); `bigint`/`count(*)` → `TLargeintField`; `boolean`, `timestamp`, `date`, `bytea` como no FB | Ver T03/T04 e a tarefa do verificador de campos |
+| T03 | Campo persistente `TStringField` (como nos `.dfm`) | **FALHA**: `Type mismatch for field 'NOME', expecting: String actual: WideString` | Afeta 87 `TStringField` e 9 `TMemoField` |
+| T04 | `FormatOptions.MapRules` `dtWideString→dtAnsiString` e `dtWideMemo→dtMemo` | OK, as classes atuais dos `.dfm` abrem sem mudança | Solução para o T03 (decisão D8) |
+| T05a | `TFDStoredProc` + function `void`, metadados buscados, `.Value` (como o app faz) | OK, valores gravados corretamente | D5a confirmada |
+| T05b | `AsCurrency` em parâmetro `numeric` | **FALHA** -338 (tipo do param mudou) | Usar `.Value` (o app já usa). Regra para código novo |
+| T05c | `ParamData` persistido como no `ufrmPagamento.dfm` (`ftInteger`, `ftFMTBcd/dtCurrency`, `Position` fora de ordem) | OK **se os args da function tiverem os mesmos tipos do FB** (`integer`); com `bigint` dá -338 | Regra do F1: assinatura das functions = tipos das SPs Firebird |
+| T06 | Function `returns table` via `TFDStoredProc` e view sobre ela | OK | `pr_vendas_acomulado` / `vendas_acomulado` viáveis |
+| T07 | `GeneratorName` = `gen_produto` e `GEN_PRODUTO` com `gpImmediate` | OK nos dois | D4a confirmada; nomes dos `.dfm` não precisam mudar |
+| T08 | Insert via dataset em tabela com `dia_mov GENERATED ALWAYS` | OK | Coluna gerada funciona sem ajuste |
+| T09 | Params + cast `::` + booleano; timestamp passado como string em `.Value` (`ufrmAnotar.pas:143`) | OK | — |
+| T10 | `INSERT ... RETURNING` + `bytea` | OK | — |
+| T11 | FastReport com `<ds."NOME">` (maiúsculo) sobre campo `nome` | OK | Relatórios não precisam mudar os nomes de campo |
+| — | Collation `ci_ai` (ICU `und-u-ks-level1`, não determinística) | OK: ordena com acento, `'COCA' = 'Coca'`, `UNIQUE` barra `CERVEJA` × `cerveja` | D2a confirmada |
+
+**Novas decisões/tarefas que saíram do F0**
+
+| # | Decisão | Opções | Recomendação |
+|---|---|---|---|
+| D8 | Strings Wide × campos persistentes | **a)** `MapRules` na `TFDConnection` (`dtWideString→dtAnsiString`, `dtWideMemo→dtMemo`): nenhum `.dfm` muda; caracteres fora do CP1252 viram `?` (os dados atuais já são WIN1252)<br>**b)** Converter os 87 `TStringField` e 9 `TMemoField` para `TWideStringField`/`TWideMemoField` (`.dfm` + declarações nos `.pas`) | **a** na migração; **b** pode vir depois, sem pressa |
+| T-F3 | `numeric`: o FB pode ter mapeado cada campo para `TBCDField` ou `TFMTBCDField` de forma diferente do PG (64 `TFMTBCDField` + 17 `TBCDField` nos `.dfm`) | — | Criar no F3 um **verificador de campos**: cria cada form/data module, abre cada `TFDQuery` no PG e lista os *type mismatch*. Corrigir com cast no SQL ou trocando a classe do campo |
+
 ### F1. Schema PostgreSQL
 - [ ] `postgres/schema.sql`: domínios, sequences (setval na migração), tabelas, índices, FKs, coluna gerada
 - [ ] Views: `mesa_pedido` (`FULL OUTER JOIN` é igual), `saldo_cliente` (window function é igual; ajustar o `coalesce`), `vendas_acomulado` → `select * from pr_vendas_acomulado()`
