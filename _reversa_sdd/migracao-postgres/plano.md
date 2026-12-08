@@ -65,12 +65,12 @@ Não há `LIKE`, `CONTAINING` nem `UPPER` no SQL. A collation case-insensitive (
 
 ### F0. Spike de validação (antes de qualquer conversão)
 PG 17 local (o serviço `postgresql-x64-17` já existe nesta máquina) e um projeto de teste Win32:
-- [ ] Conectar com `TFDPhysPgDriverLink` + `libpq` 10 32-bit (e DLLs: `libssl`, `libcrypto`, `libintl`, `libiconv`, `zlib`)
-- [ ] `TFDStoredProc` chamando `FUNCTION ... RETURNS void` (D5)
-- [ ] `UpdateOptions.GeneratorName` com sequence PG
-- [ ] FastReport: `TfrxDBDataset` com campos vindos em minúsculas e referências `<ds."CAMPO">` em maiúsculas nos `.dfm`. **Se o lookup for case-sensitive**, a saída é usar alias com aspas maiúsculas no SQL ou renomear nos relatórios
-- [ ] Campos persistentes (`fdqXxxNOME: TStringField`, `FieldName = 'NOME'`) abrindo sem erro com campo `nome`
-- [ ] Mapeamento de `numeric` → `TFMTBCDField`/`TBCDField` igual ao atual (conferir `FormatOptions.MapRules`)
+- [x] Conectar com `TFDPhysPgDriverLink` + `libpq` 17 x64 (D1b) (e DLLs: `libssl`, `libcrypto`, `libintl`, `libiconv`, `zlib`)
+- [x] `TFDStoredProc` chamando `FUNCTION ... RETURNS void` (D5)
+- [x] `UpdateOptions.GeneratorName` com sequence PG
+- [x] FastReport: `TfrxDBDataset` com campos vindos em minúsculas e referências `<ds."CAMPO">` em maiúsculas nos `.dfm`. **Se o lookup for case-sensitive**, a saída é usar alias com aspas maiúsculas no SQL ou renomear nos relatórios
+- [x] Campos persistentes (`fdqXxxNOME: TStringField`, `FieldName = 'NOME'`) abrindo sem erro com campo `nome`
+- [x] Mapeamento de `numeric` → `TFMTBCDField`/`TBCDField` igual ao atual (conferir `FormatOptions.MapRules`)
 
 **Saída:** ok/ajuste para D1, D5 e para a estratégia de nomes de campo. Se algo falhar aqui, o plano muda antes de gastar esforço.
 
@@ -108,7 +108,7 @@ Executado em Win64 com `spikes/f0-postgres/SpikePg.dpr` contra PG 17.6 (instânc
 - [x] Functions: as 4 SPs de ação em PL/pgSQL; `pr_vendas_acomulado` como `RETURNS TABLE`
 - [x] Triggers: função de trigger + `CREATE TRIGGER` para cada um. `mesa_pedido_bi0` vira `INSTEAD OF` na view, ou é removido, se confirmado que ninguém grava na view (o `TFDUpdateSQL` de `ufrmManutencaoMesa` grava direto em `pedido`). Os 3 triggers de ID somem com a D4a
 - [x] Banco criado com `ENCODING 'UTF8'`
-- [ ] Pasta de migrações PG: `migrations/pg/NNN_*.sql` a partir de `001_schema_inicial.sql`. O `migrations/` atual fica para o Firebird até o corte
+- [x] Pasta de migrações PG: `migrations/pg/NNN_*.sql` só para mudanças depois do corte (ver resultado abaixo)
 
 #### Resultado do F1 (2026-12-07)
 
