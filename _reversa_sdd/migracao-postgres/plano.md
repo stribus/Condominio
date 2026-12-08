@@ -99,7 +99,7 @@ Executado em Win64 com `spikes/f0-postgres/SpikePg.dpr` contra PG 17.6 (instânc
 
 | # | Decisão | Opções | Recomendação |
 |---|---|---|---|
-| D8 | Strings Wide × campos persistentes | **a)** `MapRules` na `TFDConnection` (`dtWideString→dtAnsiString`, `dtWideMemo→dtMemo`): nenhum `.dfm` muda; caracteres fora do CP1252 viram `?` (os dados atuais já são WIN1252)<br>**b)** Converter os 87 `TStringField` e 9 `TMemoField` para `TWideStringField`/`TWideMemoField` (`.dfm` + declarações nos `.pas`) | **a** na migração; **b** pode vir depois, sem pressa |
+| D8 | Strings Wide × campos persistentes | **a)** `MapRules` na `TFDConnection` (`dtWideString→dtAnsiString`, `dtWideMemo→dtMemo`): nenhum `.dfm` muda; caracteres fora do CP1252 viram `?` (os dados atuais já são WIN1252)<br>**b)** Converter os 87 `TStringField` e 9 `TMemoField` para `TWideStringField`/`TWideMemoField` (`.dfm` + declarações nos `.pas`) | **Decidido: a** (MapRules na conexão). **b** pode vir depois, sem pressa |
 | T-F3 | `numeric`: o FB pode ter mapeado cada campo para `TBCDField` ou `TFMTBCDField` de forma diferente do PG (64 `TFMTBCDField` + 17 `TBCDField` nos `.dfm`) | — | Criar no F3 um **verificador de campos**: cria cada form/data module, abre cada `TFDQuery` no PG e lista os *type mismatch*. Corrigir com cast no SQL ou trocando a classe do campo |
 
 ### F1. Schema PostgreSQL
