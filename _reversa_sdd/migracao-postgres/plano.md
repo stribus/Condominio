@@ -132,20 +132,25 @@ Mantidos como no FB, de propósito:
 
 **D9, view `saldo_cliente` (decidido: corrigir).** No FB a view particiona o saldo por `ped.fk_temporada`, a temporada do **pedido**, e os pagamentos diretos (sem pedido) não abatem o saldo. A view **não é usada pelo app**: as telas e relatórios calculam o saldo com SQL próprio, por `cc.fk_temporada` (`uFrmConta.dfm:611`, `udtmRelatorios.dfm:1517`). No PG a view foi alinhada a esse SQL (`cc.fk_temporada`, `order by cc.dthr_lancamento, mv.id_mov_produto`), sem impacto no app. Consequência para o F2: a validação de saldos não pode comparar a view do FB com a do PG; compara pelo SQL das telas.
 
-### F2. Ferramenta de migração de dados (`MigraDados/`, console Delphi)
-- [ ] Origem: FB embarcado (mesmo esquema de `udtmCon`), `CharacterSet=WIN1252`. Destino: PG `UTF8`
-- [ ] `TFDBatchMove` por tabela, na ordem das FKs: `temporadas` → `tipo_pagamento` → `cliente` → `dependentes` → `mesa` → `produtos` → `pedido` → `caderneta_cliente` → `mov_produto` → `entrada_saida` → `usuarios` → `configuracoes`
-- [ ] Carga com `SET session_replication_role = replica`, para que os triggers (`tr_tempor_ativo`, `caderneta_cliente_*`) **não reescrevam** dados históricos, e numa transação única
-- [ ] `setval` de cada sequence para `max(id)`
-- [ ] Não copiar `dia_mov` (gerada)
-- [ ] **Validação automática** ao final, comparando origem e destino:
-  - `count(*)` por tabela
-  - `sum(valor_total)` de `mov_produto` por temporada
-  - saldo final por cliente (`saldo_cliente`)
-  - `pr_vendas_acomulado` linha a linha
-- [ ] Charset: as colunas em WIN1250 (`OBS`, `T_VARCHAR`, `PWD`) podem ter acentos perdidos ou trocados (`ã`/`õ` não existem no WIN1250). A ferramenta registra no log as linhas com `?` ou caracteres suspeitos
+### F2. Ferramenta de migração de dados (`MigraDados/`, console Delphi Win64)
+- [x] Origem: FB 3 **embarcado x64** (`fbclient.dll` x64 + `engine12`), `CharacterSet=WIN1252`, transação snapshot somente leitura. Destino: PG `UTF8`
+- [x] `TFDBatchMove` por tabela, na ordem das FKs: `temporadas` → `tipo_pagamento` → `cliente` → `dependentes` → `mesa` → `produtos` → `pedido` → `caderneta_cliente` → `mov_produto` → `entrada_saida` → `usuarios` → `configuracoes`
+- [x] Carga numa transação única, com `alter table ... disable trigger user` (em vez de `session_replication_role = replica`, que também desligaria as FKs). Triggers religados antes do commit
+- [x] `setval` de cada sequence para `greatest(max(pk), generator do FB)`
+- [x] Não copiar `dia_mov` (gerada): o `ReadSQL` do escritor lista só as colunas vindas do FB
+- [x] **Validação automática**: todas as tabelas linha a linha e campo a campo; saldo por temporada/cliente com o critério das telas (D9); movimento por dia; entradas/saídas; `vendas_acomulado`
+- [x] Charset: avisa as linhas com `?` nas colunas que estavam em WIN1250
 - [ ] Rodar contra uma cópia do banco real de pelo menos um cliente antes do corte
 
+#### Resultado do F2 (2026-12-07)
+
+Com uma cópia do `DADOS.FDB` do repositório: 1.051 linhas em 12 tabelas, **0 diferenças, 0 avisos**, menos de 1 s. Testes adicionais:
+- Adulterando 1 valor (+0,01) e 1 texto no PG, `--so-validar` acusou as duas diferenças (e o reflexo no "movimento por dia"); desfeitas, voltou a OK.
+- Destino não vazio: recusa com erro, sem tocar em nada.
+- Falha no meio da cópia: rollback, destino vazio (aconteceu durante o desenvolvimento, por causa da coluna gerada).
+- Runtime mínimo (Firebird x64 ~19,5 MB + `libpq` ~7,9 MB, lista no `MigraDados/README.md`), sem Firebird/PG no `PATH`: OK.
+
+Ponto de atenção para o F5: o `MigraDados` precisa do runtime Firebird **x64**, que não é o do repositório (`Fb3_0_embeded/` é 32-bit). Ele só é usado na migração e não vai para o app.
 ### F3. Aplicação
 - [ ] `udtmCon`: trocar `TFDPhysFBDriverLink` por `TFDPhysPgDriverLink` (`VendorLib` = `libpq.dll` da pasta do app); parâmetros (`Server`, `Port`, `Database`, `User_Name`, `Password`, `CharacterSet=UTF8`) lidos de um `config.ini`. Reaproveitar `UConexao.pas`, hoje sem uso
 - [ ] `genNextId` → `nextval`; `existsCod`/`getNextCod` → `LIMIT 1`
