@@ -184,7 +184,8 @@ O projeto suporta Firebird embedded (pasta `Fb3_0_embeded/`). Em debug (`DebugHo
 ### 3. Caderneta de Cliente
 
 #### 3.1 Estrutura de Saldo
-- View `SALDO_CLIENTE` calcula saldo com window function
+- O app calcula o saldo com SQL próprio: `SUM(mv.valor_total) OVER (PARTITION BY cc.fk_temporada, cc.fk_cliente ORDER BY dthr_lancamento, mv.id_mov_produto)` (`uFrmConta.dfm`, `udtmRelatorios.dfm`)
+- A view `SALDO_CLIENTE` **não é usada pelo app**. No Firebird ela particiona por `ped.fk_temporada` e deixa de fora os pagamentos diretos (sem pedido); no PostgreSQL (`Database.pg.sql`) foi corrigida para `cc.fk_temporada`
 - Débitos: consumos (valores positivos em `MOV_PRODUTO`)
 - Créditos: pagamentos (valores negativos em `MOV_PRODUTO`)
 - Saldo = soma acumulada por temporada e cliente
@@ -261,5 +262,5 @@ O projeto suporta Firebird embedded (pasta `Fb3_0_embeded/`). Em debug (`DebugHo
 4. **Ao criar relatórios:** Adicionar em `udtmRelatorios.pas` seguindo padrão existente
 5. **Liberação de objetos:** Usar `tryFreeAndNil()` de `UGeral.pas`
 6. **Operações de fechamento:** Usar stored procedures (`PR_FECHAR_PAGAR`, `PR_FECHAR_ANOTAR`, etc.)
-7. **Validações de saldo:** Sempre consultar view `SALDO_CLIENTE` antes de permitir débitos
+7. **Validações de saldo:** Calcular o saldo por `cc.fk_temporada` + `cc.fk_cliente` (como em `uFrmConta`), antes de permitir débitos. Não usar a view `SALDO_CLIENTE` do Firebird (ver 3.1)
 8. **Exclusões:** Implementar soft-delete com campos `EXCLUIDO`, `USER_DEL`, `DATA_HORA_EXC`

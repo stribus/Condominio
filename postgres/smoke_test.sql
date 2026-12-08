@@ -90,15 +90,14 @@ begin
   assert r.fk_dependente = dep1 and r.valor_total = -5.00, 'pagamento direto incorreto';
   raise notice 'OK 7 pr_pagar_caderneta_direto';
 
-  -- 8) saldo_cliente. Comportamento herdado do FB: a partição é por
-  -- ped.fk_temporada (temporada do PEDIDO). O pagamento direto não tem pedido,
-  -- então fica numa partição própria (temporada nula) e não abate o saldo
-  -- acumulado dos consumos. Consumos: 10.50 + 10.50 = 21.00; pagamento: -5.00.
-  select saldo into v from saldo_cliente where fk_cliente = cli and fk_temporada = t2
-   order by id_mov_produto desc limit 1;
-  assert v = 21.00, format('saldo dos consumos = %s, esperado 21.00', v);
-  select saldo into v from saldo_cliente where fk_cliente = cli and fk_temporada is null;
-  assert v = -5.00, format('saldo do pagamento direto = %s, esperado -5.00', v);
+  -- 8) saldo_cliente acumula pela temporada do lançamento (cc.fk_temporada),
+  -- como as queries do app: 10.50 (anotado) + 10.50 (direto) - 5.00 (pago) = 16.00.
+  -- (No FB a view usava ped.fk_temporada e o pagamento direto ficava de fora.)
+  select saldo into v from saldo_cliente where fk_cliente = cli
+   order by dthr_lancamento desc, id_mov_produto desc limit 1;
+  assert v = 16.00, format('saldo = %s, esperado 16.00', v);
+  select count(*) into n from saldo_cliente where fk_temporada is null;
+  assert n = 0, 'lançamento sem temporada na saldo_cliente';
   select count(*) into n from saldo_cliente where fks = 'T4';
   assert n = 1, 'fks do pagamento deveria ser T4';
   raise notice 'OK 8 saldo_cliente';

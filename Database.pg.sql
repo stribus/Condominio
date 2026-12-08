@@ -438,7 +438,10 @@ as
 select
   cc.id_caderneta,
   cc.dthr_lancamento,
-  ped.fk_temporada,
+  -- Corrigido em relação ao FB (que usava ped.fk_temporada): pagamentos diretos
+  -- não têm pedido e ficavam fora do saldo acumulado. Agora a temporada e a
+  -- ordem são as mesmas das queries do app (uFrmConta.dfm, udtmRelatorios.dfm).
+  cc.fk_temporada,
   cc.fk_cliente,
   cc.fk_dependente,
   mv.id_mov_produto,
@@ -448,12 +451,11 @@ select
   mv.pagamento,
   mv.valor_total,
   -- pagamentos são gravados negativos, então a soma direta é o saldo
-  sum(mv.valor_total) over (partition by ped.fk_temporada, cc.fk_cliente order by mv.id_mov_produto),
+  sum(mv.valor_total) over (partition by cc.fk_temporada, cc.fk_cliente
+                            order by cc.dthr_lancamento, mv.id_mov_produto),
   sum(mv.valor_total) over (partition by mv.fk_pedido order by mv.id_mov_produto)
 from caderneta_cliente cc
-  join mov_produto mv on cc.id_caderneta = mv.fk_caderneta
-  left join produtos pr on pr.id_rodutos = mv.fk_produto
-  left join pedido ped on ped.id_pedido = mv.fk_pedido;
+  join mov_produto mv on cc.id_caderneta = mv.fk_caderneta;
 
 -- ---------------------------------------------------------------------
 -- Functions (ex-stored procedures)

@@ -130,7 +130,7 @@ Mantidos como no FB, de propósito:
 - `mesa_pedido_bi0` **não** foi portado: o app grava em `pedido` pelo `fduPedidos`, e a view só é lida.
 - `fk_caderneta_dependente ... on delete set null` em coluna `NOT NULL` (já era assim).
 
-**Achado para decidir depois (comportamento atual do FB, não da migração):** a view `saldo_cliente` particiona o saldo por `ped.fk_temporada`, a temporada do **pedido**. Pagamentos diretos na caderneta (`pr_pagar_caderneta_direto`) não têm pedido, então caem numa partição com temporada nula e **não abatem** o saldo acumulado dos consumos. Particionar por `cc.fk_temporada` corrigiria isso, mas mudaria o que os extratos mostram hoje. Fica como está até você decidir.
+**D9, view `saldo_cliente` (decidido: corrigir).** No FB a view particiona o saldo por `ped.fk_temporada`, a temporada do **pedido**, e os pagamentos diretos (sem pedido) não abatem o saldo. A view **não é usada pelo app**: as telas e relatórios calculam o saldo com SQL próprio, por `cc.fk_temporada` (`uFrmConta.dfm:611`, `udtmRelatorios.dfm:1517`). No PG a view foi alinhada a esse SQL (`cc.fk_temporada`, `order by cc.dthr_lancamento, mv.id_mov_produto`), sem impacto no app. Consequência para o F2: a validação de saldos não pode comparar a view do FB com a do PG; compara pelo SQL das telas.
 
 ### F2. Ferramenta de migração de dados (`MigraDados/`, console Delphi)
 - [ ] Origem: FB embarcado (mesmo esquema de `udtmCon`), `CharacterSet=WIN1252`. Destino: PG `UTF8`
