@@ -103,12 +103,34 @@ Executado em Win64 com `spikes/f0-postgres/SpikePg.dpr` contra PG 17.6 (instânc
 | T-F3 | `numeric`: o FB pode ter mapeado cada campo para `TBCDField` ou `TFMTBCDField` de forma diferente do PG (64 `TFMTBCDField` + 17 `TBCDField` nos `.dfm`) | — | Criar no F3 um **verificador de campos**: cria cada form/data module, abre cada `TFDQuery` no PG e lista os *type mismatch*. Corrigir com cast no SQL ou trocando a classe do campo |
 
 ### F1. Schema PostgreSQL
-- [ ] `postgres/schema.sql`: domínios, sequences (setval na migração), tabelas, índices, FKs, coluna gerada
-- [ ] Views: `mesa_pedido` (`FULL OUTER JOIN` é igual), `saldo_cliente` (window function é igual; ajustar o `coalesce`), `vendas_acomulado` → `select * from pr_vendas_acomulado()`
-- [ ] Functions: as 4 SPs de ação em PL/pgSQL; `pr_vendas_acomulado` como `RETURNS TABLE`
-- [ ] Triggers: função de trigger + `CREATE TRIGGER` para cada um. `mesa_pedido_bi0` vira `INSTEAD OF` na view, ou é removido, se confirmado que ninguém grava na view (o `TFDUpdateSQL` de `ufrmManutencaoMesa` grava direto em `pedido`). Os 3 triggers de ID somem com a D4a
-- [ ] Banco criado com `ENCODING 'UTF8'`
+- [x] `Database.pg.sql` (era `postgres/schema.sql`): domínios, sequences (setval na migração), tabelas, índices, FKs, coluna gerada
+- [x] Views: `mesa_pedido` (`FULL OUTER JOIN` é igual), `saldo_cliente` (window function é igual; ajustar o `coalesce`), `vendas_acomulado` → `select * from pr_vendas_acomulado()`
+- [x] Functions: as 4 SPs de ação em PL/pgSQL; `pr_vendas_acomulado` como `RETURNS TABLE`
+- [x] Triggers: função de trigger + `CREATE TRIGGER` para cada um. `mesa_pedido_bi0` vira `INSTEAD OF` na view, ou é removido, se confirmado que ninguém grava na view (o `TFDUpdateSQL` de `ufrmManutencaoMesa` grava direto em `pedido`). Os 3 triggers de ID somem com a D4a
+- [x] Banco criado com `ENCODING 'UTF8'`
 - [ ] Pasta de migrações PG: `migrations/pg/NNN_*.sql` a partir de `001_schema_inicial.sql`. O `migrations/` atual fica para o Firebird até o corte
+
+#### Resultado do F1 (2026-12-07)
+
+- DDL completo em **`Database.pg.sql`** (raiz, espelhando o `Database.sql`). Não criei `migrations/pg/001`: o schema inicial é o próprio `Database.pg.sql`, e `migrations/pg/` começa na primeira mudança incremental depois do corte.
+- Teste de fumaça em **`postgres/smoke_test.sql`** (12 cenários com `assert`, em transação com rollback): temporadas, `UNIQUE` ci_ai, `mesa_pedido`, `dia_mov`, as 4 functions de ação, `saldo_cliente`, `vendas_acomulado`, ID com NULL explícito, parâmetro obrigatório e `CHECK`. **Todos passam.**
+- Objetos: 12 tabelas, 3 views, 12 sequences, 7 triggers, 5 functions de negócio + 7 de trigger.
+
+Ajustes que o teste mostrou (já aplicados):
+
+| Achado | Ajuste |
+|---|---|
+| `NOT NULL` de **domínio** é checado antes dos triggers `BEFORE` no PG (no FB, depois). Com `d_id` na PK, um `INSERT` com ID nulo explícito falhava antes de o trigger gerar o ID | PKs como `bigint not null default nextval(...)`; `d_id` fica para as demais colunas |
+| Variável `tabela.coluna%type` herda o domínio `d_id` (`NOT NULL`) e não pode começar nula | Variáveis de ID nas functions como `bigint` |
+| SPs do FB tinham parâmetros `NOT NULL`; o PG ignora isso em argumentos de function | `raise exception` explícito nos parâmetros obrigatórios |
+| `first 1` sem `order by` em `PR_PAGAR_CADERNETA_DIRETO` | `order by d.id_dependentes limit 1` (determinístico) |
+
+Mantidos como no FB, de propósito:
+- Os triggers de ID (`mov_produto_bi0`, `usuarios_bi`, `entrada_saida_bi`) continuam existindo além do `DEFAULT`, para cobrir `INSERT` com NULL explícito.
+- `mesa_pedido_bi0` **não** foi portado: o app grava em `pedido` pelo `fduPedidos`, e a view só é lida.
+- `fk_caderneta_dependente ... on delete set null` em coluna `NOT NULL` (já era assim).
+
+**Achado para decidir depois (comportamento atual do FB, não da migração):** a view `saldo_cliente` particiona o saldo por `ped.fk_temporada`, a temporada do **pedido**. Pagamentos diretos na caderneta (`pr_pagar_caderneta_direto`) não têm pedido, então caem numa partição com temporada nula e **não abatem** o saldo acumulado dos consumos. Particionar por `cc.fk_temporada` corrigiria isso, mas mudaria o que os extratos mostram hoje. Fica como está até você decidir.
 
 ### F2. Ferramenta de migração de dados (`MigraDados/`, console Delphi)
 - [ ] Origem: FB embarcado (mesmo esquema de `udtmCon`), `CharacterSet=WIN1252`. Destino: PG `UTF8`
