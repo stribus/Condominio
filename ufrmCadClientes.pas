@@ -213,27 +213,20 @@ function TfrmCadClientes.verificaCampos: Boolean;
   {(*}
       SELECT =
       '  select' + sLineBreak +
-      '      first 1 1' + sLineBreak +
+      '      1' + sLineBreak +
       '  from' + sLineBreak +
       '    CLIENTE  x' + sLineBreak +
       '  where' + sLineBreak +
-      '      x.%s = ''%s''' + sLineBreak +
-      '      and x.ID_CLIENTE <> %d'      + sLineBreak +
-      '       '    ;
+      '      x.%s = :valor' + sLineBreak +
+      '      and x.ID_CLIENTE <> :id';
       {*)}
-  var
-    lSql: TStringBuilder;
   begin
-    lSql := TStringBuilder.Create;
     with dtmcon do
-    try
+    begin
       fdqCons.Close;
-      lSql.AppendFormat(SELECT, [ANomeCol, AValCol, AValId]);
-      fdqCons.Open(lSql.ToString);
+      fdqCons.Open(Format(SELECT, [ANomeCol]), [AValCol, AValId]);
       Result := not fdqCons.IsEmpty;
       fdqCons.Close;
-    finally
-      tryFreeAndNil(lSql);
     end;
   end;
 

@@ -101,26 +101,20 @@ function TfrmCadProduto.verificaCampos: Boolean;
   const
       SELECT =
       '  select' + sLineBreak +
-      '      first 1 1' + sLineBreak +
+      '      1' + sLineBreak +
       '  from' + sLineBreak +
       '    produtos  x' + sLineBreak +
       '  where' + sLineBreak +
-      '      x.%s = ''%s''' + sLineBreak +
-      '      and x.id_rodutos <> %d'      + sLineBreak +
-      '      and x.fk_temporada = %d '    ;
-  var
-    lSql: TStringBuilder;
+      '      x.%s = :valor' + sLineBreak +
+      '      and x.id_rodutos <> :id' + sLineBreak +
+      '      and x.fk_temporada = :temporada';
   begin
-    lSql := TStringBuilder.Create;
     with dtmcon do
-    try
+    begin
       fdqCons.Close;
-      lSql.AppendFormat(SELECT, [AnomeCol,AValCol, AValId,AIdTemporada]);
-      fdqCons.Open(lSql.ToString);
+      fdqCons.Open(Format(SELECT, [ANomeCol]), [AValCol, AValId, AIdTemporada]);
       Result := not fdqCons.IsEmpty;
       fdqCons.Close;
-    finally
-      tryFreeAndNil(lsql);
     end;
   end;
 
