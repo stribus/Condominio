@@ -33,6 +33,15 @@ begin
     SourceDataType := dtWideMemo;
     TargetDataType := dtMemo;
   end;
+  // numeric(p,2): o FB entregava como FMTBcd e os .dfm usam TFMTBCDField.
+  // Os numeric(p,4) continuam BCD (TBCDField nos .dfm).
+  with AOpcoes.MapRules.Add do
+  begin
+    SourceDataType := dtBCD;
+    ScaleMin := 2;
+    ScaleMax := 2;
+    TargetDataType := dtFmtBCD;
+  end;
 end;
 
 end.

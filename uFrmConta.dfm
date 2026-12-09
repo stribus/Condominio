@@ -522,8 +522,8 @@ object frmConta: TfrmConta
       'SELECT'
       #9'cc.fk_temporada ,'
       #9'cc.fk_cliente ,'#9
-      #9'sum(iif(NOT mv.PAGAMENTO,mv.VALOR_TOTAL,0)) valor_gasto,'#9
-      #9'sum(iif(mv.PAGAMENTO,mv.VALOR_TOTAL,0)*-1) valor_pago'#9','
+      #9'sum(case when NOT mv.PAGAMENTO then mv.VALOR_TOTAL else 0 end) valor_gasto,'#9
+      #9'sum(case when mv.PAGAMENTO then mv.VALOR_TOTAL else 0 end*-1) valor_pago'#9','
       #9'SUM(mv.valor_total) Saldo'
       'FROM'
       #9'caderneta_cliente cc'
@@ -537,7 +537,7 @@ object frmConta: TfrmConta
       #9'cc.FK_CLIENTE =:id_cliente'
       #9'AND cc.FK_TEMPORADA = :id_temporada'
       'and not mv.excluido '
-      'GROUP BY fk_temporada,FK_CLIENTE')
+      'GROUP BY cc.fk_temporada,cc.fk_cliente')
     Left = 224
     Top = 232
     ParamData = <
@@ -600,16 +600,12 @@ object frmConta: TfrmConta
       #9'cc.fk_cliente ,'
       #9'cc.fk_dependente ,'
       #9'mv.id_mov_produto ,'
-      
-        #9'CAST(COALESCE(mv.fk_produto,'#39'T'#39' || mv.tipo_pagamento) AS VARCHA' +
-        'R(20)) fks ,'
+      #9'CAST(coalesce(mv.fk_produto::text,'#39'T'#39' || mv.tipo_pagamento) AS VARCHAR(20)) fks ,'
       #9'mv.quantidade ,'
       #9'mv.pagamento ,'
       #9'mv.valor_total ,'
       '        mv.excluido,'
-      
-        #9'SUM(mv.valor_total) OVER (PARTITION BY cc.fk_temporada,cc.fk_cl' +
-        'iente ORDER BY'#9'dthr_lancamento,mv.id_mov_produto) Saldo'
+      #9'SUM(mv.valor_total) OVER (PARTITION BY cc.fk_temporada,cc.fk_cliente ORDER BY'#9'dthr_lancamento,mv.id_mov_produto) Saldo'
       'FROM'
       #9'caderneta_cliente cc'
       #9'JOIN mov_produto mv ON'
@@ -764,7 +760,7 @@ object frmConta: TfrmConta
       '  tp.id,'
       '  null,'
       '  cast(tp.descricao as varchar(150)),'
-      '  null'
+      '  null::numeric(15,4)'
       'from'
       '  tipo_pagamento tp')
     Left = 272

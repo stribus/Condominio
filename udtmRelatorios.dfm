@@ -6,21 +6,17 @@ object dtmRelatorios: TdtmRelatorios
     SQL.Strings = (
       'SELECT'
       #9'cast(m.DATA_HORA AS DATE) dia,'
-      #9'sum(iif(m.TIPO_PAGAMENTO = 3,-1,0 )*VALOR_TOTAL) Cheque,'#9
-      #9'sum(iif(m.TIPO_PAGAMENTO = 4,-1,0 )*VALOR_TOTAL) Dinheiro,'
-      #9'sum(iif(m.TIPO_PAGAMENTO = 6,-1,0 )*VALOR_TOTAL) Cartao_C,'
-      #9'sum(iif(m.TIPO_PAGAMENTO = 7,-1,0 )*VALOR_TOTAL) Cartao_D,'
-      
-        '        sum(iif(m.TIPO_PAGAMENTO = 5,-1,0 )*VALOR_TOTAL) Descont' +
-        'o'
+      #9'sum(case when m.TIPO_PAGAMENTO = 3 then -1 else 0 end*VALOR_TOTAL) Cheque,'#9
+      #9'sum(case when m.TIPO_PAGAMENTO = 4 then -1 else 0 end*VALOR_TOTAL) Dinheiro,'
+      #9'sum(case when m.TIPO_PAGAMENTO = 6 then -1 else 0 end*VALOR_TOTAL) Cartao_C,'
+      #9'sum(case when m.TIPO_PAGAMENTO = 7 then -1 else 0 end*VALOR_TOTAL) Cartao_D,'
+      '        sum(case when m.TIPO_PAGAMENTO = 5 then -1 else 0 end*VALOR_TOTAL) Desconto'
       'FROM'
       #9'MOV_PRODUTO m'
       'WHERE'
       ' '#9'm.PAGAMENTO = TRUE'
       '        and not m.excluido '
-      
-        '        and cast(m.DATA_HORA as date) between cast(:dataini as d' +
-        'ate) and cast(:datafim as date)'
+      '        and cast(m.DATA_HORA as date) between cast(:dataini as date) and cast(:datafim as date)'
       'GROUP BY  dia'
       'ORDER BY dia')
     Left = 23
@@ -532,16 +528,14 @@ object dtmRelatorios: TdtmRelatorios
       '  p.id_rodutos,'
       '  p.codigo,'
       '  p.nome,'
-      '  sum(m.quantidade) quant_total,'
+      '  sum(m.quantidade)::numeric(15,4) quant_total,'
       '  sum(m.valor_total) valor_tot'
       'from'
       '  mov_produto m'
       '  join produtos p on p.id_rodutos = m.fk_produto'
       'where'
       '  m.pagamento = false'
-      
-        ' and cast(m.DATA_HORA as date) between cast(:dataini as date) an' +
-        'd cast(:datafim as date)'
+      ' and cast(m.DATA_HORA as date) between cast(:dataini as date) and cast(:datafim as date)'
       'and not m.excluido '
       'group by dia,id_rodutos,codigo,nome'
       'ORDER BY p.codigo,dia')
@@ -1380,15 +1374,13 @@ object dtmRelatorios: TdtmRelatorios
       '  cc.fk_temporada ,'
       '  c.id_cliente ,'
       '  c.permitir_saldo_negativo,'
-      '  sum(iif(NOT mv.PAGAMENTO,mv.VALOR_TOTAL,0.00)) valor_gasto,'
-      '  sum(iif(mv.PAGAMENTO,mv.VALOR_TOTAL,0.00)*-1) valor_pago  ,'
+      '  sum(case when NOT mv.PAGAMENTO then mv.VALOR_TOTAL else 0.00 end) valor_gasto,'
+      '  sum(case when mv.PAGAMENTO then mv.VALOR_TOTAL else 0.00 end*-1) valor_pago  ,'
       '  coalesce(sum(mv.valor_total),0.00) Saldo'
       'FROM'
       '  cliente  c '
       '  left join caderneta_cliente cc'
-      
-        '    on   c.id_cliente = cc.fk_cliente  AND cc.FK_TEMPORADA = :id' +
-        '_temporada'
+      '    on   c.id_cliente = cc.fk_cliente  AND cc.FK_TEMPORADA = :id_temporada'
       '  left JOIN mov_produto mv ON'
       '    cc.id_caderneta = mv.fk_caderneta'
       '  LEFT JOIN produtos pr ON'
@@ -1397,8 +1389,8 @@ object dtmRelatorios: TdtmRelatorios
       '    ped.id_pedido = mv.fk_pedido'
       'where'
       '  not mv.excluido '
-      'GROUP BY fk_temporada,c.id_cliente,permitir_saldo_negativo,'
-      'nome,endereco,contato,c.codigo'
+      'GROUP BY cc.fk_temporada,c.id_cliente,permitir_saldo_negativo,'
+      'c.nome,c.endereco,c.contato,c.codigo'
       'order by c.codigo')
     Left = 32
     Top = 168
@@ -1505,17 +1497,13 @@ object dtmRelatorios: TdtmRelatorios
       '  cc.fk_cliente id_cliente,'
       '  cc.fk_dependente ,'
       '  mv.id_mov_produto ,'
-      
-        '  CAST(COALESCE(mv.fk_produto,'#39'T'#39' || mv.tipo_pagamento) AS VARCH' +
-        'AR(20)) fks ,'
+      '  CAST(coalesce(mv.fk_produto::text,'#39'T'#39' || mv.tipo_pagamento) AS VARCHAR(20)) fks ,'
       '  mv.quantidade ,'
       '  mv.pagamento ,'
       '  mv.valor_total ,'
       '  mv.excluido,'
       '  d.nome signatario,'
-      
-        '  SUM(mv.valor_total) OVER (PARTITION BY cc.fk_temporada,cc.fk_c' +
-        'liente ORDER BY'#9'dthr_lancamento,mv.id_mov_produto) Saldo'
+      '  SUM(mv.valor_total) OVER (PARTITION BY cc.fk_temporada,cc.fk_cliente ORDER BY'#9'dthr_lancamento,mv.id_mov_produto) Saldo'
       'FROM'
       '  caderneta_cliente cc'
       '  JOIN mov_produto mv ON'
@@ -1668,7 +1656,7 @@ object dtmRelatorios: TdtmRelatorios
       '  tp.id,'
       '  null,'
       '  cast(tp.descricao as varchar(150)),'
-      '  null'
+      '  null::numeric(15,4)'
       'from'
       '  tipo_pagamento tp')
     Left = 24
@@ -2127,32 +2115,13 @@ object dtmRelatorios: TdtmRelatorios
       '  ,c.endereco'
       '  ,c.contato'
       '  ,mv.dia_mov Data_lancamento'
-      
-        ' ,sum(mv.valor_total) over (partition by c.id_cliente order by m' +
-        'v.dia_mov)'
-      
-        '   -sum(iif(mv.pagamento AND mv.TIPO_PAGAMENTO <> 5,0,mv.valor_t' +
-        'otal))  over (partition by c.id_cliente,mv.dia_mov order by mv.d' +
-        'ia_mov )'
-      
-        '   -sum(iif(mv.pagamento AND mv.TIPO_PAGAMENTO <> 5,mv.valor_tot' +
-        'al,0))  over (partition by c.id_cliente,mv.dia_mov order by mv.d' +
-        'ia_mov ) anterior'
-      
-        '   ,sum(iif(mv.pagamento AND mv.TIPO_PAGAMENTO <> 5,0,mv.valor_t' +
-        'otal))  over (partition by c.id_cliente,mv.dia_mov order by mv.d' +
-        'ia_mov ) vendas'
-      
-        '   ,sum(iif(mv.pagamento AND mv.TIPO_PAGAMENTO <> 5,mv.valor_tot' +
-        'al*-1,0))  over (partition by c.id_cliente,mv.dia_mov order by m' +
-        'v.dia_mov ) pagamentos'
-      
-        '   ,sum(mv.valor_total) over (partition by c.id_cliente order by' +
-        ' mv.dia_mov) areceber'
-      
-        '   ,sum(iif(mv.pagamento AND mv.TIPO_PAGAMENTO <> 5,0,mv.valor_t' +
-        'otal)) over (partition by c.id_cliente  order by c.id_cliente,mv' +
-        '.dia_mov)  Vendas_acom'
+      ' ,sum(mv.valor_total) over (partition by c.id_cliente order by mv.dia_mov)'
+      '   -sum(case when mv.pagamento AND mv.TIPO_PAGAMENTO <> 5 then 0 else mv.valor_total end)  over (partition by c.id_cliente,mv.dia_mov order by mv.dia_mov )'
+      '   -sum(case when mv.pagamento AND mv.TIPO_PAGAMENTO <> 5 then mv.valor_total else 0 end)  over (partition by c.id_cliente,mv.dia_mov order by mv.dia_mov ) anterior'
+      '   ,sum(case when mv.pagamento AND mv.TIPO_PAGAMENTO <> 5 then 0 else mv.valor_total end)  over (partition by c.id_cliente,mv.dia_mov order by mv.dia_mov ) vendas'
+      '   ,sum(case when mv.pagamento AND mv.TIPO_PAGAMENTO <> 5 then mv.valor_total*-1 else 0 end)  over (partition by c.id_cliente,mv.dia_mov order by mv.dia_mov ) pagamentos'
+      '   ,sum(mv.valor_total) over (partition by c.id_cliente order by mv.dia_mov) areceber'
+      '   ,sum(case when mv.pagamento AND mv.TIPO_PAGAMENTO <> 5 then 0 else mv.valor_total end) over (partition by c.id_cliente  order by c.id_cliente,mv.dia_mov)  Vendas_acom'
       'FROM'
       '  cliente  c '
       '  left join caderneta_cliente cc'
@@ -2779,38 +2748,20 @@ object dtmRelatorios: TdtmRelatorios
     SQL.Strings = (
       'select'
       '  cast(mp.data_hora as date) data,'
-      
-        '  sum(iif(mp.tipo_pagamento = 3 and mp.fk_caderneta is null, mp.' +
-        'valor_total, 0)*-1) cheque_balcao,'
-      
-        '  sum(iif(mp.tipo_pagamento = 4 and mp.fk_caderneta is null, mp.' +
-        'valor_total, 0)*-1) dinheiro_balcao,'
-      
-        '  sum(iif(mp.tipo_pagamento = 6 and mp.fk_caderneta is null, mp.' +
-        'valor_total, 0)*-1) credito_balcao,'
-      
-        '  sum(iif(mp.tipo_pagamento = 7 and mp.fk_caderneta is null, mp.' +
-        'valor_total, 0)*-1) debito_balcao,'
-      
-        '  sum(iif(mp.tipo_pagamento = 3 and mp.fk_caderneta is not null,' +
-        ' mp.valor_total, 0)*-1) cheque_caderno,'
-      
-        '  sum(iif(mp.tipo_pagamento = 4 and mp.fk_caderneta is not null,' +
-        ' mp.valor_total, 0)*-1) dinheiro_caderno,'
-      
-        '  sum(iif(mp.tipo_pagamento = 6 and mp.fk_caderneta is not null,' +
-        ' mp.valor_total, 0)*-1) credito_caderno,'
-      
-        '  sum(iif(mp.tipo_pagamento = 7 and mp.fk_caderneta is not null,' +
-        ' mp.valor_total, 0)*-1) debito_caderno'
+      '  sum(case when mp.tipo_pagamento = 3 and mp.fk_caderneta is null then mp.valor_total else 0 end*-1) cheque_balcao,'
+      '  sum(case when mp.tipo_pagamento = 4 and mp.fk_caderneta is null then mp.valor_total else 0 end*-1) dinheiro_balcao,'
+      '  sum(case when mp.tipo_pagamento = 6 and mp.fk_caderneta is null then mp.valor_total else 0 end*-1) credito_balcao,'
+      '  sum(case when mp.tipo_pagamento = 7 and mp.fk_caderneta is null then mp.valor_total else 0 end*-1) debito_balcao,'
+      '  sum(case when mp.tipo_pagamento = 3 and mp.fk_caderneta is not null then mp.valor_total else 0 end*-1) cheque_caderno,'
+      '  sum(case when mp.tipo_pagamento = 4 and mp.fk_caderneta is not null then mp.valor_total else 0 end*-1) dinheiro_caderno,'
+      '  sum(case when mp.tipo_pagamento = 6 and mp.fk_caderneta is not null then mp.valor_total else 0 end*-1) credito_caderno,'
+      '  sum(case when mp.tipo_pagamento = 7 and mp.fk_caderneta is not null then mp.valor_total else 0 end*-1) debito_caderno'
       'from'
       '  mov_produto mp'
       'where'
       '    mp.pagamento and'
       '    not mp.excluido'
-      
-        '    and cast(mp.data_hora as date) between cast(:data_ini as dat' +
-        'e) and cast(:data_fim as Date)'
+      '    and cast(mp.data_hora as date) between cast(:data_ini as date) and cast(:data_fim as Date)'
       'group by'
       '    data'
       'order by'
@@ -3298,13 +3249,11 @@ object dtmRelatorios: TdtmRelatorios
     SQL.Strings = (
       'with ios as (select'
       '  cast(es.data_hora as date) data,'
-      '  sum(iif(es.tipo > 0,es.valor,0)) entrada ,'
-      '  sum(iif(es.tipo < 0,es.valor,0)) saida'
+      '  sum(case when es.tipo > 0 then es.valor else 0 end) entrada ,'
+      '  sum(case when es.tipo < 0 then es.valor else 0 end) saida'
       'from'
       '  entrada_saida es'
-      
-        '  join temporadas t on es.data_hora between t.periodo_inicial an' +
-        'd coalesce(t.periodo_final,cast('#39'01.01.2088'#39' as date) )'
+      '  join temporadas t on es.data_hora between t.periodo_inicial and coalesce(t.periodo_final,cast('#39'01.01.2088'#39' as date) )'
       'where'
       '  t.ativo'
       '  and not es.excluido'
@@ -3315,9 +3264,7 @@ object dtmRelatorios: TdtmRelatorios
       '  sum(mv.valor_total)*-1 pagamentos'
       'from'
       '  mov_produto mv'
-      
-        '  join temporadas t on mv.data_hora  between t.periodo_inicial a' +
-        'nd coalesce(t.periodo_final,cast('#39'01.01.2088'#39' as date) )'
+      '  join temporadas t on mv.data_hora  between t.periodo_inicial and coalesce(t.periodo_final,cast('#39'01.01.2088'#39' as date) )'
       'where'
       '  t.ativo'
       '  and not mv.excluido'
@@ -3330,9 +3277,7 @@ object dtmRelatorios: TdtmRelatorios
       '  ios.saida,'
       '  pags.pagamentos,'
       '  pags.pagamentos+ios.entrada-ios.saida saldo_caixa,'
-      
-        '  sum(pags.pagamentos+ios.entrada-ios.saida ) over (partition by' +
-        ' '#39'a'#39' order by coalesce(ios.data , pags.dia_mov)) acom'
+      '  sum(pags.pagamentos+ios.entrada-ios.saida ) over (partition by '#39'a'#39' order by coalesce(ios.data , pags.dia_mov)) acom'
       'from'
       '  pags'
       '  full outer join ios on ios.data = pags.dia_mov'
@@ -3737,12 +3682,8 @@ object dtmRelatorios: TdtmRelatorios
       'select distinct'
       '  mv.dia_mov,'
       '  sum( mv.valor_total) over(partition by mv.dia_mov) vendas,'
-      
-        '  sum(iif(mv.fk_caderneta is null, mv.valor_total, 0)) over(part' +
-        'ition by mv.dia_mov) Balcao,'
-      
-        '   sum(iif(mv.fk_caderneta is not null, mv.valor_total, 0)) over' +
-        '(partition by mv.dia_mov) Conta'
+      '  sum(case when mv.fk_caderneta is null then mv.valor_total else 0 end) over(partition by mv.dia_mov) Balcao,'
+      '   sum(case when mv.fk_caderneta is not null then mv.valor_total else 0 end) over(partition by mv.dia_mov) Conta'
       'from'
       '  mov_produto mv'
       'where'
@@ -4337,7 +4278,7 @@ object dtmRelatorios: TdtmRelatorios
       '  p.dthr_fexamento data_hora,'
       '  p.id_pedido,'
       '  '#39'ANOTADO'#39','
-      '  null,'
+      '  null::boolean,'
       '  true as pagamento,'
       '  sum(mv.valor_total) valor_total'
       'from'
@@ -4865,12 +4806,8 @@ object dtmRelatorios: TdtmRelatorios
       '  '#9',c.nome'
       '  '#9',c.endereco'
       #9',c.contato  '
-      
-        #9',sum(iif(mv.pagamento AND mv.TIPO_PAGAMENTO <> 5,0,mv.valor_tot' +
-        'al)) gasto'
-      
-        '   '#9',sum(iif(mv.pagamento AND mv.TIPO_PAGAMENTO <> 5,mv.valor_to' +
-        'tal*-1,0))  Pago'
+      #9',sum(case when mv.pagamento AND mv.TIPO_PAGAMENTO <> 5 then 0 else mv.valor_total end) gasto'
+      '   '#9',sum(case when mv.pagamento AND mv.TIPO_PAGAMENTO <> 5 then mv.valor_total*-1 else 0 end)  Pago'
       '   '#9',sum(mv.valor_total) Saldo'
       'FROM'
       '  '#9'cliente  c '
@@ -5269,14 +5206,14 @@ object dtmRelatorios: TdtmRelatorios
       #9#9'mv.PAGAMENTO'
       #9#9'WHEN TRUE THEN '#39'PAGAMENTO'#39
       #9#9'ELSE '#39'PRODUTO'#39
-      #9'END TIPO,'
+      #9'END::varchar(9) TIPO,'
       #9'MV.DATA_HORA,'
       #9'MV.DATA_HORA_EXC,'
       #9'CASE'
       #9#9'mv.PAGAMENTO'
       #9#9'WHEN TRUE THEN null'
       #9#9'ELSE MV.QUANTIDADE'
-      #9'END QUANTIDADE,'
+      #9'END::numeric(15,4) QUANTIDADE,'
       #9'MV.VALOR_TOTAL,'
       #9'mv.USER_DEL'
       'FROM'

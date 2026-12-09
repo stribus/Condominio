@@ -494,15 +494,13 @@ object frmAnotar: TfrmAnotar
       '  cc.fk_temporada ,'
       '  cc.fk_cliente ,  '
       '  c.permitir_saldo_negativo,'
-      '  sum(iif(NOT mv.PAGAMENTO,mv.VALOR_TOTAL,0)) valor_gasto,  '
-      '  sum(iif(mv.PAGAMENTO,mv.VALOR_TOTAL,0)*-1) valor_pago  ,'
+      '  sum(case when NOT mv.PAGAMENTO then mv.VALOR_TOTAL else 0 end) valor_gasto,  '
+      '  sum(case when mv.PAGAMENTO then mv.VALOR_TOTAL else 0 end*-1) valor_pago  ,'
       '  SUM(mv.valor_total) Saldo'
       'FROM'
       '  cliente  c '
       '  left join caderneta_cliente cc'
-      
-        '    on   c.id_cliente = cc.fk_cliente  AND cc.FK_TEMPORADA = :id' +
-        '_temporada'
+      '    on   c.id_cliente = cc.fk_cliente  AND cc.FK_TEMPORADA = :id_temporada'
       '  left JOIN mov_produto mv ON'
       '    cc.id_caderneta = mv.fk_caderneta'
       '  LEFT JOIN produtos pr ON'
@@ -511,7 +509,7 @@ object frmAnotar: TfrmAnotar
       '    ped.id_pedido = mv.fk_pedido'
       'WHERE'
       '  c.id_cliente=:id_cliente'
-      'GROUP BY fk_temporada,FK_CLIENTE,permitir_saldo_negativo')
+      'GROUP BY cc.fk_temporada,cc.fk_cliente,permitir_saldo_negativo')
     Left = 224
     Top = 232
     ParamData = <

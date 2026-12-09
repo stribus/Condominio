@@ -440,7 +440,7 @@ end;
 
 function CampoDeDados(const ACampo: TCampoDfm): Boolean;
 begin
-  Result := (ACampo.FieldName <> '') and
+  Result := (ACampo.FieldName <> '') and not SameText(ACampo.Classe, 'TAggregateField') and
     ((ACampo.FieldKind = '') or SameText(ACampo.FieldKind, 'fkData'));
 end;
 

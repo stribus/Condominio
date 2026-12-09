@@ -766,15 +766,13 @@ object frmPagamento: TfrmPagamento
       '  cc.fk_temporada ,'
       '  c.id_cliente ,'
       '  c.permitir_saldo_negativo,'
-      '  sum(iif(NOT mv.PAGAMENTO,mv.VALOR_TOTAL,0)) valor_gasto,  '
-      '  sum(iif(mv.PAGAMENTO,mv.VALOR_TOTAL,0)*-1) valor_pago  ,'
+      '  sum(case when NOT mv.PAGAMENTO then mv.VALOR_TOTAL else 0 end) valor_gasto,  '
+      '  sum(case when mv.PAGAMENTO then mv.VALOR_TOTAL else 0 end*-1) valor_pago  ,'
       '  SUM(mv.valor_total) Saldo'
       'FROM'
       '  cliente  c '
       '  left join caderneta_cliente cc'
-      
-        '    on   c.id_cliente = cc.fk_cliente  AND cc.FK_TEMPORADA = (se' +
-        'lect'
+      '    on   c.id_cliente = cc.fk_cliente  AND cc.FK_TEMPORADA = (select'
       '                          t.id_temporadas'
       '                        from'
       '                          temporadas t'
@@ -787,7 +785,7 @@ object frmPagamento: TfrmPagamento
       '    ped.id_pedido = mv.fk_pedido'
       'WHERE'
       '  c.id_cliente=:id_cliente'
-      'GROUP BY fk_temporada,c.id_cliente,permitir_saldo_negativo'
+      'GROUP BY cc.fk_temporada,c.id_cliente,permitir_saldo_negativo'
       '')
     Left = 24
     Top = 168

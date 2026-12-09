@@ -895,9 +895,7 @@ object frmManutencaoMesa: TfrmManutencaoMesa
       '  valor_total,'
       '  fk_caderneta,'
       '  TIPO_PAGAMENTO,'
-      
-        '  cast(coalesce(fk_produto, '#39'T'#39'||TIPO_PAGAMENTO) as varchar(20))' +
-        ' fks,'
+      '  cast(coalesce(fk_produto::text, '#39'T'#39'||TIPO_PAGAMENTO) as varchar(20)) fks,'
       '  false as parcial'
       'from'
       '  mov_produto mp'
@@ -1034,7 +1032,7 @@ object frmManutencaoMesa: TfrmManutencaoMesa
       '  tp.id,'
       '  null,'
       '  cast(tp.descricao as varchar(150)),'
-      '  null'
+      '  null::numeric(15,4)'
       'from'
       '  tipo_pagamento tp')
     Left = 272
@@ -1193,11 +1191,10 @@ object frmManutencaoMesa: TfrmManutencaoMesa
   object fduPedidos: TFDUpdateSQL
   Connection = dtmcon.conexao
     InsertSQL.Strings = (
-      ' update or insert into pedido'
+      'insert into pedido'
       '    ('
-      '      ID_PEDIDO'
+      '      id_pedido'
       '      , fk_temporada'
-      '      '
       '      , dthr_fexamento'
       '      , fk_mesa'
       '      , fk_dependente'
@@ -1208,7 +1205,7 @@ object frmManutencaoMesa: TfrmManutencaoMesa
       '    )'
       '  values'
       '    ('
-      '      :NEW_ID_PEDIDO'
+      '      coalesce(:NEW_ID_PEDIDO, nextval('#39'gen_pedido'#39'))'
       '      , :NEW_FK_TEMPORADA'
       '      , :NEW_DTHR_FEXAMENTO'
       '      , :ID_MESA'
@@ -1218,11 +1215,19 @@ object frmManutencaoMesa: TfrmManutencaoMesa
       '      , :NEW_ANOTAR'
       '      , :NEW_TP_PAGAMENTO'
       '    )'
-      '  matching (ID_PEDIDO);')
+      '  on conflict (id_pedido) do update set'
+      '    fk_temporada = excluded.fk_temporada'
+      '    , dthr_fexamento = excluded.dthr_fexamento'
+      '    , fk_mesa = excluded.fk_mesa'
+      '    , fk_dependente = excluded.fk_dependente'
+      '    , fk_cliente = excluded.fk_cliente'
+      '    , nome_dependente = excluded.nome_dependente'
+      '    , anotar = excluded.anotar'
+      '    , tp_pagamento = excluded.tp_pagamento')
     ModifySQL.Strings = (
-      ' update or insert into pedido'
+      'insert into pedido'
       '    ('
-      '      ID_PEDIDO'
+      '      id_pedido'
       '      , fk_temporada'
       '      , dthr_fexamento'
       '      , fk_mesa'
@@ -1233,7 +1238,7 @@ object frmManutencaoMesa: TfrmManutencaoMesa
       '    )'
       '  values'
       '    ('
-      '      :NEW_ID_PEDIDO'
+      '      coalesce(:NEW_ID_PEDIDO, nextval('#39'gen_pedido'#39'))'
       '      , :NEW_FK_TEMPORADA'
       '      , :NEW_DTHR_FEXAMENTO'
       '      , :ID_MESA'
@@ -1242,7 +1247,14 @@ object frmManutencaoMesa: TfrmManutencaoMesa
       '      , :NEW_NOME_DEPENDENTE'
       '      , :NEW_ANOTAR'
       '    )'
-      '  matching (ID_PEDIDO);')
+      '  on conflict (id_pedido) do update set'
+      '    fk_temporada = excluded.fk_temporada'
+      '    , dthr_fexamento = excluded.dthr_fexamento'
+      '    , fk_mesa = excluded.fk_mesa'
+      '    , fk_dependente = excluded.fk_dependente'
+      '    , fk_cliente = excluded.fk_cliente'
+      '    , nome_dependente = excluded.nome_dependente'
+      '    , anotar = excluded.anotar')
     DeleteSQL.Strings = (
       'DELETE FROM PEDIDO'
       'WHERE ID_PEDIDO = :OLD_ID_PEDIDO')

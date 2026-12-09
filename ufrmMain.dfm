@@ -1221,7 +1221,7 @@ object frmMain: TfrmMain
       '  nome,'
       '  endereco,'
       '  contato,'
-      '  iif(ativo,'#39'Sim'#39','#39'N'#227'o'#39') ativo'
+      '  case when ativo then '#39'Sim'#39' else '#39'N'#227'o'#39' end::varchar(3) ativo'
       'from'
       '  cliente')
     Left = 292
