@@ -152,16 +152,27 @@ Com uma cópia do `DADOS.FDB` do repositório: 1.051 linhas em 12 tabelas, **0 d
 
 Ponto de atenção para o F5: o `MigraDados` precisa do runtime Firebird **x64**, que não é o do repositório (`Fb3_0_embeded/` é 32-bit). Ele só é usado na migração e não vai para o app.
 ### F3. Aplicação
-- [ ] `udtmCon`: trocar `TFDPhysFBDriverLink` por `TFDPhysPgDriverLink` (`VendorLib` = `libpq.dll` da pasta do app); parâmetros (`Server`, `Port`, `Database`, `User_Name`, `Password`, `CharacterSet=UTF8`) lidos de um `config.ini`. Reaproveitar `UConexao.pas`, hoje sem uso
-- [ ] `genNextId` → `nextval`; `existsCod`/`getNextCod` → `LIMIT 1`
-- [ ] SQL dos `.dfm`: `iif` → `CASE`, `update or insert` → `on conflict`, ajustar o `coalesce` (tabela da seção 1)
-- [ ] `GeneratorName` nos `.dfm` em minúsculas (se o spike mostrar necessidade)
-- [ ] Remover units `FireDAC.Phys.FB*` / `IBBase` do `udtmCon`
-- [ ] `PostBuild.bat`: copiar `libpq` + DLLs no lugar de `Fb3_0_embeded\`; atualizar `.gitignore`
-- [ ] `TestEmbedded/` → substituir por um teste de conexão PG, ou remover
-- [ ] Correção da D7
+- [x] `udtmCon`: `TFDPhysPgDriverLink` (`libpq.dll` ao lado do `.exe`, senão a do PATH); parâmetros lidos do `config.ini` pelo `UConexao.pas` (reescrito); D8 em `UMapeamentoPg.pas`
+- [x] `genNextId` → `nextval`; `existsCod` → `limit 1`; `exists()` dos cadastros de clientes e produtos com parâmetros (E5)
+- [x] SQL dos `.dfm`: `iif` → `CASE`, `update or insert` → `on conflict`, `coalesce(fk_produto::text, ...)`, colunas ambíguas no `GROUP BY` qualificadas, casts onde a expressão perdia o tipo
+- [x] `GeneratorName` nos `.dfm`: sem mudança (o PG dobra para minúsculas)
+- [x] Units `FireDAC.Phys.FB*` / `IBBase` / dbExpress removidas do `udtmCon`
+- [x] `PostBuild.bat`: copia a `libpq` x64 e dependências; `config.ini` fora do git (`config.ini.exemplo` versionado)
+- [x] `TestEmbedded/` removido
+- [x] Correção da D7
+- [x] Verificador de campos (`VerificaSQL/`, E1)
 
 Lembrete: os `.pas`/`.dfm` são editados em **Windows-1252, sem BOM, CRLF**.
+
+#### Resultado do F3 (2026-12-08)
+
+- **VerificaSQL**: abre no PG o SQL de todos os `.dfm` (65 componentes) e confere os campos persistentes com as mesmas regras de mapeamento do app. Primeira rodada: 29 erros; final: 63 OK, 0 erros, 0 divergências de tipo, 5 avisos de tamanho de string (abrem normalmente)
+- **E2 (numeric)**: o FB entregava `numeric(15,2)` como FMTBcd e `numeric(15,4)` como BCD. Resolvido com uma regra em `UMapeamentoPg` (`dtBCD` de escala 2 → `dtFmtBCD`), sem mexer nas classes dos campos; os 5 casos de expressão sem precisão (`sum`, `CASE`/`UNION` com `null`) ganharam cast `::numeric(15,4)` no SQL
+- Textos de `CASE` viravam `text` (→ `TMemoField`): cast `::varchar(n)` no SQL
+- **Transação presa**: com o `CursorKind` padrão do FireDAC (`ckAutomatic`) cada dataset não lido até o fim deixava a conexão "idle in transaction" segurando locks. A conexão usa `FetchOptions.CursorKind := ckDefault`
+- **E3**: usuário `condominio_app` (`postgres/usuario_app.sql`, com grants e default privileges); o app não usa mais o `postgres`. Porta padrão do `config.ini` 5433 (D6b); em desenvolvimento o `config.ini` local aponta para a 5432
+- App compilado em Win64 abre a tela principal conectado como `condominio_app` no `condominio_mig`
+- Falta: teste manual dos fluxos (abrir mesa, lançar, fechar pagando, anotar, caderneta, cadastros) e o SQL montado em `.pas` em tempo de execução (só `udtmCon` tinha SQL de Firebird; já corrigido)
 
 ### F4. Relatórios (`udtmRelatorios.dfm`)
 - [ ] Converter o SQL das queries (é onde está a maior parte dos `iif`)
