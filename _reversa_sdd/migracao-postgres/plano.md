@@ -175,8 +175,16 @@ Lembrete: os `.pas`/`.dfm` são editados em **Windows-1252, sem BOM, CRLF**.
 - Falta: teste manual dos fluxos (abrir mesa, lançar, fechar pagando, anotar, caderneta, cadastros) e o SQL montado em `.pas` em tempo de execução (só `udtmCon` tinha SQL de Firebird; já corrigido)
 
 ### F4. Relatórios (`udtmRelatorios.dfm`)
-- [ ] Converter o SQL das queries (é onde está a maior parte dos `iif`)
-- [ ] Rodar cada um dos 15 relatórios com a base migrada e comparar com a versão Firebird (mesma base de origem, mesmo período)
+- [x] Converter o SQL das queries (feito no F3)
+- [x] Rodar cada relatório com a base migrada e comparar com a versão Firebird (mesma base de origem, mesmo período): `ComparaRelatorios/`
+
+#### Resultado do F4 (2026-12-08)
+
+- Banco `condominio_f4` migrado de novo da mesma cópia do `.FDB` (MigraDados: 0 diferenças), para não sofrer com testes manuais no `condominio_mig`
+- **Dados**: as 55 `TFDQuery` de `SELECT` de todos os `.dfm` (não só relatórios) rodadas no FB com o SQL antigo e no PG com o SQL novo, em 895 cenários de parâmetros (amostra de 40 clientes/pedidos/mesas/produtos por temporada): **55 iguais, 0 diferenças**. Um aviso de ordem em `fdqRelPagamentos` (`ORDER BY dia` com empate entre tipos de pagamento; a ordem dentro do dia já era indefinida no FB)
+- **Relatórios**: os 12 `TfrxReport` usados do `udtmRelatorios` gerados em PDF a partir do PG, abertos como no `ufrmMain`, sem erro de script ou de campo. Conferidos a olho `ExtratoCaderno` e `IOS` (valores e acentos)
+- **Bug antigo corrigido**: o relatório "Pagamentos" (opção 0 de `rdgrpRelPagamento`) passava `DATAINI`, mas a query usa `:DATAINICIO`; quebrava também no Firebird
+- Fora da geração automática: `frepConta` (`uFrmConta`) e `frepRelMesa` (`ufrmManutencaoMesa`), que ficam em forms; as queries deles foram comparadas. Ficam para o teste manual
 
 ### F5. Implantação
 - [ ] Instalador (Inno Setup): binários PG + `initdb` + `pg_ctl register -N pgcondominio` na porta 5433, criação do banco, schema e usuário de aplicação (não usar `postgres`)

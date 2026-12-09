@@ -402,7 +402,7 @@ begin
     if rdgrpRelPagamento.ItemIndex = 0 then
     begin
       fdqRelPagamentos.Close;
-      fdqRelPagamentos.ParamByName('DATAINI').Value := Edt_pg_datai1.Date;
+      fdqRelPagamentos.ParamByName('DATAINICIO').Value := Edt_pg_datai1.Date;
       fdqRelPagamentos.ParamByName('DATAFIM').Value := Edt_pg_dataf1.Date;
       fdqRelPagamentos.open;
       frepPagamentos.ShowReport(true);

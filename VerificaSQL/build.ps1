@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $bds  = 'C:\Program Files (x86)\Embarcadero\Studio\23.0'
 $here = $PSScriptRoot
 $out  = Join-Path $here 'Win64'
+Set-Location $here   # dcc64 resolve os caminhos 'in' do .dpr a partir da pasta atual
 New-Item -ItemType Directory -Force (Join-Path $out 'dcu') | Out-Null
 & "$bds\bin\dcc64.exe" -B -Q `
   '-NSWinapi;System.Win;Data.Win;System;Xml;Data' `
