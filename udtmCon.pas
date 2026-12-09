@@ -3,10 +3,10 @@ unit udtmCon;
 interface
 
 uses
-  System.SysUtils, System.Classes, Data.DBXFirebird, FireDAC.Stan.Intf, FireDAC.Stan.Option,
+  System.SysUtils, System.Classes, FireDAC.Stan.Intf, FireDAC.Stan.Option,
   FireDAC.Stan.Error, FireDAC.UI.Intf, FireDAC.Phys.Intf, FireDAC.Stan.Def,
-  FireDAC.Stan.Pool, FireDAC.Stan.Async, FireDAC.Phys, FireDAC.Phys.FB, FireDAC.Phys.FBDef,
-  FireDAC.Comp.Client, Data.DB, UGeral, Data.SqlExpr, FireDAC.Phys.IBBase,
+  FireDAC.Stan.Pool, FireDAC.Stan.Async, FireDAC.Phys, FireDAC.Phys.PG, FireDAC.Phys.PGDef,
+  FireDAC.Comp.Client, Data.DB, UGeral,
   FireDAC.VCLUI.Wait, FireDAC.Comp.UI, FireDAC.Stan.Param, FireDAC.DatS, FireDAC.DApt.Intf,
   FireDAC.DApt, FireDAC.Comp.DataSet, FireDAC.Moni.Base, FireDAC.Moni.RemoteClient;
 
@@ -15,16 +15,12 @@ type
     wcs1: TFDGUIxWaitCursor;
     fdqCons: TFDQuery;
     conexao: TFDConnection;
-    fdpdl1: TFDPhysFBDriverLink;
+    fdpdl1: TFDPhysPgDriverLink;
     fdtrans1: TFDTransaction;
     fdmnrmtclntlnk1: TFDMoniRemoteClientLink;
     procedure DataModuleCreate(Sender: TObject);
-    procedure con1BeforeConnect(Sender: TObject);
-    procedure fdmConfigIniBeforeLoadConnectionDefFile(Sender: TObject);
   private
-
-
-    { Private declarations }
+    function ArquivoConfig(const ABasePath: string): string;
   public
     function getNextCod(ATabela, ACampo: string; AWhere: string = ''): Int64;
     function existsCod(AValId, AValCod: Largeint; ATabela: string; ANomeId: string = 'id'; ANomeCod: string = 'codigo'): Boolean;
@@ -37,94 +33,50 @@ var
 implementation
 
 uses
-  UConexao, Vcl.Dialogs;
+  UConexao, UMapeamentoPg;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}
 
-procedure Tdtmcon.con1BeforeConnect(Sender: TObject);
-var
-  conexaoClass: TConexao;
-  Conexao: TFDConnection;
+function Tdtmcon.ArquivoConfig(const ABasePath: string): string;
 begin
-//mudado para  connectionsdefs
-//  try
-//    conexaoClass := TConexao.Create(ExtractFilePath(ParamStr(0)) + 'Config.ini', 'Conexao');
-//    conexaoClass.LeINI;
-//    Conexao := TFDConnection(Sender);
-//    Conexao.LoginPrompt := false;
-//    Conexao.Params.Clear;
-//    Conexao.Params.Add('hostname=' + conexaoClass.Servidor);
-//    Conexao.Params.Add('user_name=' + conexaoClass.Usuario);
-//    Conexao.Params.Add('password=' + conexaoClass.Senha);
-//    Conexao.Params.Add('port=' + IntToStr(conexaoClass.Porta));
-//    Conexao.Params.Add('Database=' + conexaoClass.Database);
-//    Conexao.Params.Add('DriverID=' + conexaoClass.Driver);
-//  except
-//    on E: Exception do
-//      ShowMessage('Erro ao carregar parâmetros de conexão!'#13#10 + E.Message);
-//  end;
+  // Produção: config.ini ao lado do .exe. Rodando de Win64\Debug sem
+  // config.ini local, usa o da raiz do repositório.
+  Result := ABasePath + 'config.ini';
+  if not FileExists(Result) and FileExists(ABasePath + '..\..\config.ini') then
+    Result := ExpandFileName(ABasePath + '..\..\config.ini');
 end;
 
 procedure Tdtmcon.DataModuleCreate(Sender: TObject);
 var
   lBasePath: string;
-  lVendorLib: string;
-  lConfigPath: string;
-  lDatabasePath: string;
-  lRootPath: string;
-  oDef: IFDStanConnectionDef;
+  lCfg: TConexao;
 begin
   lBasePath := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)));
-  lRootPath := IncludeTrailingPathDelimiter(ExpandFileName(lBasePath + '..\..\'));
 
-  // Verifica se estamos rodando na estrutura de pastas do projeto (Win32\Debug)
-  // e tenta usar os arquivos da raiz para manter consistência com o TestEmbedded
-  if FileExists(lRootPath + 'fbclient.dll') and FileExists(lRootPath + 'DADOS.FDB') then
-  begin
-    lVendorLib := lRootPath + 'fbclient.dll';
-    lDatabasePath := lRootPath + 'DADOS.FDB';
-    lConfigPath := lRootPath + 'config.ini';
-  end
-  else
-  begin
-    // Produção: usa arquivos locais
-    lVendorLib := lBasePath + 'fbclient.dll';
-    lDatabasePath := lBasePath + 'DADOS.FDB';
-    lConfigPath := lBasePath + 'config.ini';
-  end;
+  // libpq.dll e dependências ficam ao lado do .exe (PostBuild.bat); sem ela,
+  // vale a que estiver no PATH
+  if FileExists(lBasePath + 'libpq.dll') then
+    fdpdl1.VendorLib := lBasePath + 'libpq.dll';
 
-  // O fbclient.dll deve estar na raiz do executável (copiado pelo PostBuild.bat)
-
-  // garante que o driver use o fbclient embedded distribuído com a aplicação
-  fdpdl1.Embedded := True; // Força modo embedded, sem serviço FB externo
-  fdpdl1.VendorLib := lVendorLib;
-
-
-  // força protocolo local para não tentar 127.0.0.1 ao usar embedded
-  conexao.LoginPrompt := False;
-
-  // Define parâmetros explicitamente para não depender de ConnectionDef
-  conexao.Connected := False;
-  conexao.Params.Clear;
-  conexao.Params.Add('DriverID=FB');
-  conexao.Params.Add('Database=' + lDatabasePath);
-  conexao.Params.Add('User_Name=SYSDBA');
-  conexao.Params.Add('Password=masterkey');
-  conexao.Params.Add('CharacterSet=WIN1252');
-  conexao.Params.Add('Protocol=Local');
-
-
+  lCfg := TConexao.Create(ArquivoConfig(lBasePath));
   try
-    conexao.Connected := True;
-  except
-    on E: Exception do
-    begin
-      // Mostra o erro real do modo Embedded para diagnóstico
-      raise Exception.Create('Erro fatal ao conectar em modo Embedded (DLL: ' + lVendorLib + '): ' + E.Message);
-
+    lCfg.LeINI;
+    lCfg.Configurar(conexao);
+    AplicarMapeamentoPg(conexao.FormatOptions);
+    // Sem cursor no servidor: com o padrão (ckAutomatic) cada dataset não
+    // buscado até o fim deixa a conexão "idle in transaction" segurando locks
+    conexao.FetchOptions.CursorKind := ckDefault;
+    try
+      conexao.Connected := True;
+    except
+      on E: Exception do
+        raise Exception.CreateFmt('Erro ao conectar no PostgreSQL (%s, config: %s): %s',
+          [lCfg.Descricao, lCfg.Path, E.Message]);
     end;
+  finally
+    lCfg.Free;
   end;
 end;
 
@@ -132,12 +84,13 @@ function Tdtmcon.existsCod(AValId, AValCod: Largeint; ATabela, ANomeId, ANomeCod
 const
   SELECT =
     '  select' + sLineBreak +
-    '      first 1 1' + sLineBreak +
+    '      1' + sLineBreak +
     '  from' + sLineBreak +
     '    %s  x' + sLineBreak +
     '  where' + sLineBreak +
     '      x.%s = %d' + sLineBreak +
-    '      and x.%s <> %d' ;
+    '      and x.%s <> %d' + sLineBreak +
+    '  limit 1';
 var
   lSql: TStringBuilder;
 begin
@@ -153,24 +106,14 @@ begin
   end;
 end;
 
-procedure Tdtmcon.fdmConfigIniBeforeLoadConnectionDefFile(Sender: TObject);
-begin
-  //fdmConfigIni.ConnectionDefFileName := ExtractFilePath(ParamStr(0)) + 'config.ini';
-end;
-
 function Tdtmcon.genNextId(AGenerator: string; Aincremento: Integer): Integer;
-const
-  SELECT = 'select gen_id(%s, %d) from rdb$database';
 var
-  lSql: TStringBuilder;
+  I: Integer;
 begin
-    lSql := TStringBuilder.Create;
-  try
-    lSql.AppendFormat(SELECT, [AGenerator, Aincremento]);
-    Result := conexao.ExecSQLScalar(lSql.ToString);
-  finally
-    tryFreeAndNil(lsql);
-  end;
+  // FB: gen_id(gen, n). No PG cada nextval avança 1 (sequences com increment 1)
+  Result := 0;
+  for I := 1 to Aincremento do
+    Result := conexao.ExecSQLScalar('select nextval(' + QuotedStr(LowerCase(AGenerator)) + ')');
 end;
 
 function Tdtmcon.getNextCod(ATabela, ACampo: string; AWhere: string = ''): Int64;

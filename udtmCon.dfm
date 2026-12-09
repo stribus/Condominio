@@ -14,12 +14,13 @@ object dtmcon: Tdtmcon
   end
   object conexao: TFDConnection
     Params.Strings = (
-      'CharacterSet=WIN1252')
+      'DriverID=PG'
+      'CharacterSet=UTF8')
     LoginPrompt = False
     Left = 40
     Top = 32
   end
-  object fdpdl1: TFDPhysFBDriverLink
+  object fdpdl1: TFDPhysPgDriverLink
     Left = 200
     Top = 176
   end

@@ -1,0 +1,9 @@
+; Copie para config.ini (fica fora do git) e ajuste.
+; Porta 5433: servico proprio do sistema (D6b). Em desenvolvimento, 5432.
+; Sem Password, a libpq usa o pgpass.conf do usuario do Windows.
+[Condominio]
+Server=127.0.0.1
+Port=5433
+Database=condominio
+User_Name=condominio_app
+Password=

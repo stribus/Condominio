@@ -13,6 +13,7 @@ uses
   UGeral in 'UGeral.pas',
   ufrmCadMesas in 'ufrmCadMesas.pas' {frmCadMesas},
   UConexao in 'UConexao.pas',
+  UMapeamentoPg in 'UMapeamentoPg.pas',
   ufrmTemporada in 'ufrmTemporada.pas' {frmTemporadas},
   UfrmCadTemporada in 'UfrmCadTemporada.pas' {frmCadTemporada},
   ufrmCadProdutos in 'ufrmCadProdutos.pas' {frmCadProduto},

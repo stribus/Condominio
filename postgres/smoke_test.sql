@@ -1,6 +1,6 @@
 -- Teste de fumaça do Database.pg.sql: exercita triggers, functions e views.
 -- Roda numa transação e desfaz tudo no final (rollback).
--- Uso: psql -h 127.0.0.1 -p 5433 -U postgres -d condominio_dev -v ON_ERROR_STOP=1 -f postgres/smoke_test.sql
+-- Uso: psql -h 127.0.0.1 -p 5432 -U postgres -d condominio_dev -v ON_ERROR_STOP=1 -f postgres/smoke_test.sql
 
 begin;
 

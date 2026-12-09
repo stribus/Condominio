@@ -129,3 +129,6 @@ icudt52l_empty.dat
 plugins.conf
 udf/
 Win64/
+
+# Configuracao local da conexao (tem senha); modelo em config.ini.exemplo
+config.ini

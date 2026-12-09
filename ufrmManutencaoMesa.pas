@@ -319,7 +319,7 @@ procedure TfrmManutencaoMesa.fdqProdutoBeforeInsert(DataSet: TDataSet);
 begin
   if fdqMovProdutoID_MOV_PRODUTO.IsNull then
   begin
-     fdqMovProdutoID_MOV_PRODUTO.AsInteger:=dtmcon.genNextId('GEN_PRODUTO');
+     fdqMovProdutoID_MOV_PRODUTO.AsInteger:=dtmcon.genNextId('gen_mov_produto');
   end;
 end;
 

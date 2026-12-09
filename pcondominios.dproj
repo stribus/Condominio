@@ -163,6 +163,7 @@
             <FormType>dfm</FormType>
         </DCCReference>
         <DCCReference Include="UConexao.pas"/>
+        <DCCReference Include="UMapeamentoPg.pas"/>
         <DCCReference Include="ufrmTemporada.pas">
             <Form>frmTemporadas</Form>
             <FormType>dfm</FormType>
